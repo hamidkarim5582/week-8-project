@@ -187,6 +187,60 @@ h1 {
   margin: 0 0 0.6rem;
 }
 
+/* A tool the agent used: one small line, click it to see the details */
+.tool-row {
+  margin-left: 2.65rem; /* lines up with the assistant's text */
+  color: var(--muted);
+  font-size: 0.85rem;
+  animation: appear 0.2s ease-out;
+}
+
+.tool-row summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  list-style: none;
+}
+
+.tool-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-row code {
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.tool-args {
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-row.running .tool-icon {
+  display: inline-block;
+  animation: spin 1.2s linear infinite;
+}
+
+.tool-detail {
+  margin-top: 0.4rem;
+  padding: 0.6rem 0.8rem;
+  border-left: 2px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.tool-detail p {
+  margin: 0 0 0.25rem;
+}
+
 /* "Waiting for the model…" with three bouncing dots */
 .typing {
   display: flex;
@@ -387,6 +441,12 @@ h1 {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 

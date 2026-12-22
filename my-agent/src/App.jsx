@@ -1,25 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
 
-// Sends one message to our own server, which talks to the model.
+// Sends one message to our own server, which runs the agent. The server streams
+// back one JSON event per line, and we pass each one to onEvent as it arrives.
 // The browser never sees the API key: the server adds it.
-async function askAgent(message) {
+async function askAgent(message, onEvent) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ message }),
   })
-  const body = await response.json().catch(() => ({}))
   if (!response.ok) {
+    const body = await response.json().catch(() => ({}))
     throw new Error(body.error ?? 'The server did not answer. Is it running?')
   }
-  return body.reply
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = '' // the start of a line whose end hasn't arrived yet
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += value
+    const lines = buffer.split('\n')
+    buffer = lines.pop()
+    for (const line of lines) {
+      if (line) onEvent(JSON.parse(line))
+    }
+  }
+}
+
+// Shows a tool's arguments short and readable, e.g. {"expression": "12 * 12"} -> 12 * 12
+function formatArgs(args) {
+  const values = Object.values(args ?? {})
+  return values.map((value) => (typeof value === 'string' ? value : JSON.stringify(value))).join(', ')
 }
 
 // Shown on the first screen, so nobody has to face an empty box.
 const SUGGESTIONS = [
-  'In one sentence, what is an API?',
-  'Explain what a token is, in simple words.',
-  'Give me 3 name ideas for a study group.',
+  'Convert 5 miles to km, then multiply the answer by 3.',
+  "How many r's are in strawberry?",
+  'What day is it, and how many days until Friday?',
 ]
 
 export default function App() {
@@ -51,7 +70,34 @@ export default function App() {
     return () => clearInterval(timer)
   }, [waiting])
 
-  // Shows your message, asks the server, then shows the reply (or the error).
+  // A piece of the answer: add it to the agent's last message, or start a new one.
+  function addText(text) {
+    setMessages((current) => {
+      const last = current.at(-1)
+      if (last?.role !== 'agent') return [...current, { role: 'agent', text }]
+      return [...current.slice(0, -1), { ...last, text: last.text + text }]
+    })
+  }
+
+  // A tool finished: find its row (the last one with that name still running)
+  // and add the result.
+  function finishTool(name, result) {
+    setMessages((current) => {
+      const index = current.findLastIndex((m) => m.role === 'tool' && m.name === name && !m.done)
+      if (index === -1) return current
+      const updated = [...current]
+      updated[index] = { ...updated[index], done: true, result }
+      return updated
+    })
+  }
+
+  // Keep the failed message, so the "Try again" button can resend it.
+  function addError(text, message) {
+    setMessages((current) => [...current, { role: 'error', text, retry: message }])
+  }
+
+  // Shows your message, then everything the agent does as it happens:
+  // its text, the tools it uses, or an error.
   async function send(text) {
     const message = text.trim()
     if (!message || waiting) return
@@ -60,28 +106,38 @@ export default function App() {
     setDraft('')
     setWaiting(true)
     try {
-      const reply = await askAgent(message)
-      setMessages((current) => [...current, { role: 'agent', text: reply }])
+      await askAgent(message, (event) => {
+        if (event.type === 'token') addText(event.text)
+        if (event.type === 'tool_start') {
+          setMessages((current) => [
+            ...current,
+            { role: 'tool', name: event.name, args: event.args, done: false },
+          ])
+        }
+        if (event.type === 'tool_end') finishTool(event.name, event.result)
+        if (event.type === 'error') addError(event.error, message)
+      })
     } catch (error) {
-      // Keep the failed message, so the "Try again" button can resend it.
-      setMessages((current) => [
-        ...current,
-        { role: 'error', text: error.message, retry: message },
-      ])
+      addError(error.message, message)
     } finally {
       setWaiting(false)
       inputRef.current?.focus()
     }
   }
 
-  // Removes the error and the message that failed, then sends it again.
-  function retry(index) {
-    const failed = messages[index]
-    setMessages((current) =>
-      current.filter((_, i) => i !== index && i !== index - 1),
+  // Removes the failed question and everything after it up to the error,
+  // then sends the question again.
+  function retry(errorIndex) {
+    const failed = messages[errorIndex]
+    const questionIndex = messages.findLastIndex(
+      (m, i) => i < errorIndex && m.role === 'user',
     )
+    setMessages((current) => current.filter((_, i) => i < questionIndex || i > errorIndex))
     send(failed.retry)
   }
+
+  // True while the answer is being written, so the "waiting" dots can hide.
+  const writing = messages.at(-1)?.role === 'agent'
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -103,7 +159,7 @@ export default function App() {
           <span className="logo" aria-hidden="true">✦</span>
           <div>
             <h1>AI agent</h1>
-            <p className="subtitle">Week 8 · one call to Gemini</p>
+            <p className="subtitle">Week 8 · an agent loop with tools</p>
           </div>
         </div>
         {messages.length > 0 && (
@@ -125,8 +181,9 @@ export default function App() {
               <span className="logo big" aria-hidden="true">✦</span>
               <h2>How can I help?</h2>
               <p>
-                Ask a question and get a short answer. I can only write text:
-                I can't open files, browse the web or remember earlier messages yet.
+                Ask a question and get a short answer. I can tell the time, do exact
+                maths, convert units and count letters or words. I can't open files,
+                browse the web or remember earlier messages yet.
               </p>
               <div className="suggestions">
                 {SUGGESTIONS.map((suggestion) => (
@@ -152,6 +209,25 @@ export default function App() {
                     {message.text}
                   </p>
                 </div>
+              )
+            }
+            if (message.role === 'tool') {
+              return (
+                <details key={index} className={`tool-row ${message.done ? 'done' : 'running'}`}>
+                  <summary>
+                    <span className="tool-icon" aria-hidden="true">⚙</span>
+                    {message.done ? 'Used' : 'Using'} <code>{message.name}</code>
+                    <span className="tool-args">{formatArgs(message.args)}</span>
+                  </summary>
+                  <div className="tool-detail">
+                    <p>
+                      <strong>Arguments:</strong> <code>{JSON.stringify(message.args)}</code>
+                    </p>
+                    <p>
+                      <strong>Result:</strong> {message.done ? message.result : 'running…'}
+                    </p>
+                  </div>
+                </details>
               )
             }
             if (message.role === 'error') {
@@ -183,7 +259,7 @@ export default function App() {
             )
           })}
 
-          {waiting && (
+          {waiting && !writing && (
             <div className="row agent">
               <span className="avatar" aria-hidden="true">✦</span>
               <div className="typing" role="status">

@@ -17,4 +17,9 @@ def execute_tool(name: str, args: dict) -> str:
     except ValidationError as error:
         return f"Invalid arguments for {name}: {error}"
 
-    return str(tool.execute(checked_args))
+    # A tool that fails must not crash the agent. We tell the model what went
+    # wrong instead, so it can try something else or explain it to the user.
+    try:
+        return str(tool.execute(checked_args))
+    except Exception as error:
+        return f"Error running {name}: {error}"
