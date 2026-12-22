@@ -1,5 +1,8 @@
+import os
+
 from dotenv import load_dotenv
 from google import genai
+from lmnr import Laminar, observe
 
 from agent.execute_tool import execute_tool
 from agent.prompt import SYSTEM_PROMPT
@@ -9,6 +12,12 @@ MODEL = "gemini-3.5-flash-lite"
 
 load_dotenv("../.env")  # puts GEMINI_API_KEY in the environment
 
+# Tracing: with a Laminar key in .env, every run shows up in the Laminar
+# dashboard, with each model call and tool call inside it. Without a key, the
+# @observe lines below do nothing.
+if os.environ.get("LMNR_PROJECT_API_KEY"):
+    Laminar.initialize()
+
 # Reads the key from there. If the model is overloaded, try twice and then fail,
 # so the page shows an error instead of waiting forever. The timeout is in ms.
 client = genai.Client(
@@ -16,6 +25,7 @@ client = genai.Client(
 )
 
 
+@observe(span_type="LLM")
 def ask_model(steps: list[dict]):
     response = client.interactions.create(
         model=MODEL,
@@ -36,6 +46,7 @@ def ask_model(steps: list[dict]):
     return response
 
 
+@observe()
 def run_agent(user_message: str) -> str:
     # The conversation so far, as a list of steps. We send all of it each time,
     # because with store=False the model keeps nothing between calls.

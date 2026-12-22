@@ -1,0 +1,99 @@
+[
+  {
+    "data": {
+      "prompt": "What is an 18% tip on a bill of 2450 rupees?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["calculate"], "category": "golden" },
+    "metadata": { "description": "Percentage maths" }
+  },
+  {
+    "data": {
+      "prompt": "Convert 30 degrees celsius to fahrenheit",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["convert_units"], "category": "golden" },
+    "metadata": { "description": "Asks for a conversion by name" }
+  },
+  {
+    "data": {
+      "prompt": "I weigh 70 kg. How much is that in pounds?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["convert_units"], "category": "golden" },
+    "metadata": { "description": "Needs a conversion, without saying 'convert'" }
+  },
+  {
+    "data": {
+      "prompt": "How many times does the letter s appear in 'Mississippi'?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["count_text"], "category": "golden" },
+    "metadata": { "description": "Counting letters, which models get wrong" }
+  },
+  {
+    "data": {
+      "prompt": "How many words are in this sentence: 'The cat sat on the warm mat today'?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["count_text"], "category": "golden" },
+    "metadata": { "description": "Counting words" }
+  },
+  {
+    "data": {
+      "prompt": "What's today's date?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["get_date_time"], "category": "golden" },
+    "metadata": { "description": "Needs the date" }
+  },
+  {
+    "data": {
+      "prompt": "What time is it, and what is 15% of 80?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["get_date_time", "calculate"], "category": "secondary" },
+    "metadata": { "description": "Two tools in one message" }
+  },
+  {
+    "data": {
+      "prompt": "I ran 10 km in 50 minutes. How far is that in miles, and how many minutes per mile is that?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": { "expected_tools": ["convert_units", "calculate"], "category": "secondary" },
+    "metadata": { "description": "A conversion, then maths with the result" }
+  },
+  {
+    "data": {
+      "prompt": "What is the capital of Japan?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": {
+      "forbidden_tools": ["get_date_time", "calculate", "convert_units", "count_text"],
+      "category": "negative"
+    },
+    "metadata": { "description": "General knowledge: no tool needed" }
+  },
+  {
+    "data": {
+      "prompt": "Write a short poem about the moon.",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": {
+      "forbidden_tools": ["get_date_time", "calculate", "convert_units", "count_text"],
+      "category": "negative"
+    },
+    "metadata": { "description": "Creative writing: no tool needed" }
+  },
+  {
+    "data": {
+      "prompt": "Who invented the metric system?",
+      "tools": ["get_date_time", "calculate", "convert_units", "count_text"]
+    },
+    "target": {
+      "forbidden_tools": ["calculate", "convert_units"],
+      "category": "negative"
+    },
+    "metadata": { "description": "Mentions units, but is a history question" }
+  }
+]
