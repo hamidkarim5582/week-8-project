@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 
 // Sends one message to our own server, which runs the agent. The server streams
 // back one JSON event per line, and we pass each one to onEvent as it arrives.
+// history is the conversation so far, so the agent can remember it.
 // The browser never sees the API key: the server adds it.
-async function askAgent(message, onEvent) {
+async function askAgent(message, history, onEvent) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, history }),
   })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
@@ -98,15 +99,21 @@ export default function App() {
 
   // Shows your message, then everything the agent does as it happens:
   // its text, the tools it uses, or an error.
-  async function send(text) {
+  // earlier is the conversation before this message (retry passes a cleaned-up one).
+  async function send(text, earlier = messages) {
     const message = text.trim()
     if (!message || waiting) return
+
+    // Memory: only what was said goes in the history, not tool lines or errors.
+    const history = earlier
+      .filter((m) => m.role === 'user' || m.role === 'agent')
+      .map(({ role, text }) => ({ role, text }))
 
     setMessages((current) => [...current, { role: 'user', text: message }])
     setDraft('')
     setWaiting(true)
     try {
-      await askAgent(message, (event) => {
+      await askAgent(message, history, (event) => {
         if (event.type === 'token') addText(event.text)
         if (event.type === 'tool_start') {
           setMessages((current) => [
@@ -132,8 +139,9 @@ export default function App() {
     const questionIndex = messages.findLastIndex(
       (m, i) => i < errorIndex && m.role === 'user',
     )
-    setMessages((current) => current.filter((_, i) => i < questionIndex || i > errorIndex))
-    send(failed.retry)
+    const kept = messages.filter((_, i) => i < questionIndex || i > errorIndex)
+    setMessages(kept)
+    send(failed.retry, kept)
   }
 
   // True while the answer is being written, so the "waiting" dots can hide.
@@ -183,7 +191,7 @@ export default function App() {
               <p>
                 Ask a question and get a short answer. I can tell the time, do exact
                 maths, convert units and count letters or words. I can't open files,
-                browse the web or remember earlier messages yet.
+                browse the web, and I forget everything when you refresh the page.
               </p>
               <div className="suggestions">
                 {SUGGESTIONS.map((suggestion) => (
@@ -303,7 +311,7 @@ export default function App() {
           </button>
         </form>
         <p className="note">
-          Each message is sent on its own, so it can't remember earlier ones yet. Answers can be wrong.
+          It remembers this conversation until you refresh or press New chat. Answers can be wrong.
         </p>
       </footer>
     </div>

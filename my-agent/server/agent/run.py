@@ -9,6 +9,7 @@ from agent.callbacks import AgentCallbacks
 from agent.execute_tool import execute_tool
 from agent.prompt import SYSTEM_PROMPT
 from agent.tools import TOOLS
+from agent.tools.tool import Tool
 
 MODEL = "gemini-3.5-flash-lite"
 
@@ -26,10 +27,12 @@ load_dotenv("../.env")  # puts GEMINI_API_KEY in the environment
 if os.environ.get("LMNR_PROJECT_API_KEY"):
     Laminar.initialize()
 
-# Reads the key from there. If the model is overloaded, try twice and then fail,
-# so the page shows an error instead of waiting forever. The timeout is in ms.
+# Reads the key from there. If the model is overloaded, or we hit the free
+# tier's limit of requests per minute, wait 10 seconds, then 20, then 40, then
+# give up, so the page shows an error instead of waiting forever. The timeout
+# is in ms, the delay in seconds.
 client = genai.Client(
-    http_options={"timeout": 30_000, "retry_options": {"attempts": 2}}
+    http_options={"timeout": 30_000, "retry_options": {"attempts": 4, "initial_delay": 10}}
 )
 
 
@@ -38,7 +41,9 @@ client = genai.Client(
 # back together, to send them with the next request.
 # Returns the new steps and the status: "requires_action" means it wants tools.
 @observe(span_type="LLM")
-def stream_model(steps: list[dict], callbacks: AgentCallbacks) -> tuple[list[dict], str]:
+def stream_model(
+    steps: list[dict], tools: dict[str, Tool], callbacks: AgentCallbacks
+) -> tuple[list[dict], str]:
     new_steps: dict[int, dict] = {}  # by their position in the answer
     arguments: dict[int, str] = {}  # a tool call's arguments arrive as JSON text
     status = "failed"
@@ -47,7 +52,7 @@ def stream_model(steps: list[dict], callbacks: AgentCallbacks) -> tuple[list[dic
         model=MODEL,
         system_instruction=SYSTEM_PROMPT,
         input=steps,
-        tools=[tool.definition() for tool in TOOLS.values()],
+        tools=[tool.definition() for tool in tools.values()],
         generation_config={"max_output_tokens": 16000},
         store=False,
         stream=True,
@@ -94,16 +99,32 @@ def add_delta(step: dict, delta, index: int, arguments: dict, callbacks: AgentCa
 
 # The agent loop: ask the model, run the tools it asks for, add their results,
 # and ask again. It ends when the model answers without asking for a tool.
+# Memory: the earlier messages, turned into steps. The model keeps nothing
+# between requests, so we send the whole conversation every time.
+def history_to_steps(history: list[dict]) -> list[dict]:
+    steps = []
+    for message in history:
+        step_type = "user_input" if message["role"] == "user" else "model_output"
+        steps.append({"type": step_type, "content": [{"type": "text", "text": message["text"]}]})
+    return steps
+
+
 @observe()
-def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str:
+def run_agent(
+    user_message: str,
+    history: list[dict] | None = None,
+    callbacks: AgentCallbacks | None = None,
+    tools: dict[str, Tool] = TOOLS,
+) -> str:
     callbacks = callbacks or AgentCallbacks()
-    # The conversation so far, as a list of steps. We send all of it each time,
-    # because with store=False the model keeps nothing between calls.
-    steps = [{"type": "user_input", "content": [{"type": "text", "text": user_message}]}]
+    # The conversation so far, as a list of steps: the earlier messages, then
+    # this one. Tool calls from earlier turns aren't kept, only what was said.
+    steps = history_to_steps(history or [])
+    steps.append({"type": "user_input", "content": [{"type": "text", "text": user_message}]})
     answer = ""
 
     for _ in range(MAX_ROUNDS):
-        new_steps, status = stream_model(steps, callbacks)
+        new_steps, status = stream_model(steps, tools, callbacks)
         steps += new_steps  # keep what the model said, tool requests included
         answer += "".join(
             part["text"]
@@ -123,7 +144,7 @@ def run_agent(user_message: str, callbacks: AgentCallbacks | None = None) -> str
         # because the model can ask for several tools at once.
         for call in calls:
             callbacks.on_tool_call_start(call["name"], call["arguments"])
-            result = execute_tool(call["name"], call["arguments"])
+            result = execute_tool(call["name"], call["arguments"], tools)
             print(f"  tool {call['name']}({call['arguments']}) -> {result}", flush=True)
             callbacks.on_tool_call_end(call["name"], result)
             steps.append(
