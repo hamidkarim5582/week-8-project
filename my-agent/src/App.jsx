@@ -38,7 +38,7 @@ function formatArgs(args) {
 // Shown on the first screen, so nobody has to face an empty box.
 const SUGGESTIONS = [
   'Convert 5 miles to km, then multiply the answer by 3.',
-  "How many r's are in strawberry?",
+  "What's on my to-do list?",
   'What day is it, and how many days until Friday?',
 ]
 
@@ -190,8 +190,9 @@ export default function App() {
               <h2>How can I help?</h2>
               <p>
                 Ask a question and get a short answer. I can tell the time, do exact
-                maths, convert units and count letters or words. I can't open files,
-                browse the web, and I forget everything when you refresh the page.
+                maths, convert units, count letters or words, and read and write files
+                in my workspace folder. I can't browse the web, and I forget everything
+                when you refresh the page.
               </p>
               <div className="suggestions">
                 {SUGGESTIONS.map((suggestion) => (

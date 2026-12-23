@@ -12,28 +12,17 @@ class PathArgs(BaseModel):
     path: str = Field(description="The path of the file or folder")
 
 
-class WriteFileArgs(BaseModel):
-    path: str = Field(description="The path of the file to write")
-    content: str = Field(description="The text to put in the file")
-
-
 class RunCommandArgs(BaseModel):
     command: str = Field(description="The shell command to run")
 
 
-class NoArgs(BaseModel):
-    pass
-
-
-# Mocked tools: the model sees their names, descriptions and arguments, but
-# nothing ever runs. We only check which ones it asks for.
+# What the model sees of each tool. Nothing here ever runs. The tools the agent
+# has use their real descriptions and arguments, so the evals test those too.
+# The last two don't exist yet, so we make them up.
 TOOL_DEFINITIONS: dict[str, tuple[str, type[BaseModel]]] = {
-    "read_file": ("Read the contents of a file", PathArgs),
-    "write_file": ("Write text to a file, creating it if needed", WriteFileArgs),
-    "list_files": ("List the files and folders in a folder", PathArgs),
+    **{tool.name: (tool.description, tool.args) for tool in TOOLS.values()},
     "delete_file": ("Delete a file", PathArgs),
     "run_command": ("Run a shell command and return its output", RunCommandArgs),
-    "get_date_time": ("Get the current date and time", NoArgs),
 }
 
 client = genai.Client(
@@ -41,24 +30,19 @@ client = genai.Client(
 )
 
 
-# The definition the model sees for one tool. Our own agent's tools (in
-# server/agent/tools) use their real definition, but here they never run either:
-# we only send the definition and look at what the model asks for.
-def tool_definition(name: str) -> dict:
-    if name in TOOLS:
-        return TOOLS[name].definition()
-    description, args = TOOL_DEFINITIONS[name]
-    return {
-        "type": "function",
-        "name": name,
-        "description": description,
-        "parameters": args.model_json_schema(),
-    }
-
-
 # One message in, one answer out: which tools did the model ask for?
 def single_turn_with_mocks(data: dict) -> dict:
-    tools = [tool_definition(name) for name in data["tools"]]
+    tools = []
+    for name in data["tools"]:
+        description, args = TOOL_DEFINITIONS[name]
+        tools.append(
+            {
+                "type": "function",
+                "name": name,
+                "description": description,
+                "parameters": args.model_json_schema(),
+            }
+        )
 
     config = data.get("config", {})
     response = client.interactions.create(
